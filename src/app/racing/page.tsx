@@ -56,7 +56,7 @@ export default function RacingPage() {
       </div>
 
       {/* Racing Game Stage */}
-      <div className="w-full max-w-5xl flex justify-center">
+      <div className="w-full flex-1 flex flex-col items-center">
         <NeonRacerGame locale={locale} />
       </div>
     </main>

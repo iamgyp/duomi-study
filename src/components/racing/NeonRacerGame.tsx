@@ -287,11 +287,13 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
   };
 
   const handleStart = () => {
+    dragRef.current.pointerId = null;
     setFinalStats(null);
     engineRef.current?.start();
   };
 
   const handlePauseToggle = () => {
+    dragRef.current.pointerId = null;
     engineRef.current?.togglePause();
   };
 
@@ -314,9 +316,12 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 
-  const canvasSwipeHandlers = {
-    onPointerDown: (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const playAreaSwipeHandlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
       if (!swipeEnabled || hud.mode !== 'playing') return;
+      if (dragRef.current.pointerId !== null) return;
+      if ((e.target as HTMLElement | null)?.closest('button, a, input, textarea, select')) return;
+
       e.preventDefault();
       dragRef.current = { pointerId: e.pointerId, lastX: e.clientX };
       try {
@@ -325,25 +330,29 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
         // Ignore if capture is unsupported
       }
     },
-    onPointerMove: (e: React.PointerEvent<HTMLCanvasElement>) => {
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
       if (!swipeEnabled || hud.mode !== 'playing') return;
       if (dragRef.current.pointerId !== e.pointerId) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const scaleX = rect.width > 0 ? 480 / rect.width : 1;
+      const canvasRect = canvasRef.current?.getBoundingClientRect();
+      const scaleX = canvasRect && canvasRect.width > 0 ? 480 / canvasRect.width : 1;
       const dx = (e.clientX - dragRef.current.lastX) * scaleX;
       dragRef.current.lastX = e.clientX;
       engineRef.current?.steerDragDelta(dx);
     },
-    onPointerUp: (e: React.PointerEvent<HTMLCanvasElement>) => {
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
       if (dragRef.current.pointerId === e.pointerId) {
         dragRef.current.pointerId = null;
       }
     },
-    onPointerCancel: () => {
-      dragRef.current.pointerId = null;
+    onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (dragRef.current.pointerId === e.pointerId) {
+        dragRef.current.pointerId = null;
+      }
     },
-    onLostPointerCapture: () => {
-      dragRef.current.pointerId = null;
+    onLostPointerCapture: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (dragRef.current.pointerId === e.pointerId) {
+        dragRef.current.pointerId = null;
+      }
     },
   };
 
@@ -362,7 +371,7 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
     }`;
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full select-none font-sans">
+    <div className="flex flex-col items-center gap-2.5 w-full flex-1 select-none font-sans">
       {/* Control Mode Toolbar (Tablet split-pad, Canvas swipe, Gyro tilt) */}
       <div className="w-full max-w-4xl flex flex-wrap items-center justify-center gap-2 bg-[#1A202B] border-2 border-black rounded-xl px-3 py-2 shadow-[4px_4px_0_rgba(0,0,0,0.65)]">
         <button
@@ -429,13 +438,14 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
         {gyroHint && <span className="text-xs font-bold text-amber-300">{gyroHint}</span>}
       </div>
 
-      {/* Main Play Area: Split Left/Right Tablet Pads + Stage */}
+      {/* Main Play Area: Split Left/Right Tablet Pads + Stage + Side Swipe Margins */}
       <div
-        className={
+        {...playAreaSwipeHandlers}
+        className={`${
           tabletMode
-            ? 'flex flex-wrap md:flex-nowrap items-center justify-center gap-3 w-full'
-            : 'flex flex-col items-center gap-2.5 w-full'
-        }
+            ? 'flex flex-wrap md:flex-nowrap items-center justify-center gap-3 w-full flex-1'
+            : 'flex flex-col items-center justify-center gap-2.5 w-full flex-1'
+        } ${swipeEnabled && hud.mode === 'playing' ? 'touch-none cursor-grab active:cursor-grabbing' : ''}`}
       >
         {/* Left Hand Tablet Pad: Steering */}
         {tabletMode && (
@@ -471,10 +481,7 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
               ref={canvasRef}
               width={480}
               height={720}
-              {...canvasSwipeHandlers}
-              className={`block w-full h-full ${
-                swipeEnabled && hud.mode === 'playing' ? 'touch-none cursor-grab active:cursor-grabbing' : ''
-              }`}
+              className="block w-full h-full"
             />
 
             {/* HUD */}
@@ -607,8 +614,8 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
                   </div>
                   <div className="text-emerald-300">
                     {isEn
-                      ? 'Tablet: Split thumb pads · Swipe screen · Gyro tilt'
-                      : '平板操控：双手分侧键 · 划屏跟手 · 重力感应'}
+                      ? 'Tablet: Split pads · Screen/side swipe · Gyro tilt'
+                      : '平板操控：分侧按键 · 画面/两侧空白划屏 · 重力感应'}
                   </div>
                   <div className="text-sky-300">
                     {isEn
