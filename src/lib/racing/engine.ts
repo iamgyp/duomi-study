@@ -120,16 +120,16 @@ const TRAFFIC_TYPES = [
 ] as const;
 
 const PICKUP_DEFS: Record<PickupKind, { color: string; label: string; weight: number; attractable: boolean }> = {
-  coin: { color: '#facc15', label: '$', weight: 12, attractable: true },
-  nitro: { color: '#38bdf8', label: 'N', weight: 12, attractable: true },
-  bomb: { color: '#f97316', label: 'B', weight: 14, attractable: false },
-  shield: { color: '#34d399', label: 'S', weight: 11, attractable: false },
-  magnet: { color: '#c084fc', label: 'M', weight: 11, attractable: false },
-  repair: { color: '#4ade80', label: '+', weight: 8, attractable: false },
-  double: { color: '#f59e0b', label: '2X', weight: 11, attractable: true },
-  slowmo: { color: '#06b6d4', label: 'T', weight: 10, attractable: false },
-  ghost: { color: '#e879f9', label: 'G', weight: 10, attractable: false },
-  rush: { color: '#fb7185', label: 'R', weight: 10, attractable: false },
+  coin: { color: '#facc15', label: '$', weight: 10, attractable: true },
+  nitro: { color: '#38bdf8', label: 'N', weight: 10, attractable: true },
+  bomb: { color: '#f97316', label: 'B', weight: 9, attractable: false },
+  shield: { color: '#34d399', label: 'S', weight: 7, attractable: false },
+  magnet: { color: '#c084fc', label: 'M', weight: 7, attractable: false },
+  repair: { color: '#4ade80', label: '+', weight: 5, attractable: false },
+  double: { color: '#f59e0b', label: '2X', weight: 7, attractable: true },
+  slowmo: { color: '#06b6d4', label: 'T', weight: 6, attractable: false },
+  ghost: { color: '#e879f9', label: 'G', weight: 6, attractable: false },
+  rush: { color: '#fb7185', label: 'R', weight: 65, attractable: false },
 };
 
 function readBestScore(): number {
@@ -216,7 +216,7 @@ export class NeonRacerEngine {
   private boosting = false;
   private roadScroll = 0;
   private spawnTimer = 0;
-  private pickupTimer = 0.2;
+  private pickupTimer = 0.7;
   private shakeTimer = 0;
 
   private player = {
@@ -324,7 +324,7 @@ export class NeonRacerEngine {
     this.boosting = false;
     this.roadScroll = 0;
     this.spawnTimer = 0.6;
-    this.pickupTimer = 0.2;
+    this.pickupTimer = 0.7;
     this.shakeTimer = 0;
     this.player.x = laneCenter(1);
     this.player.vx = 0;
@@ -504,7 +504,7 @@ export class NeonRacerEngine {
 
   private pickPickupKind(): PickupKind {
     const entries = (Object.entries(PICKUP_DEFS) as [PickupKind, (typeof PICKUP_DEFS)[PickupKind]][]).map(
-      ([kind, def]) => [kind, kind === 'repair' && this.hp < 3 ? 16 : def.weight] as const
+      ([kind, def]) => [kind, kind === 'repair' && this.hp < 3 ? 10 : def.weight] as const
     );
     const total = entries.reduce((sum, [, w]) => sum + w, 0);
     let r = Math.random() * total;
@@ -532,21 +532,14 @@ export class NeonRacerEngine {
     }
     if (safeLanes.length === 0) return false;
 
-    for (let i = safeLanes.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [safeLanes[i], safeLanes[j]] = [safeLanes[j], safeLanes[i]];
-    }
-
-    const count = safeLanes.length >= 2 && Math.random() < 0.55 ? 2 : 1;
-    for (let i = 0; i < count; i++) {
-      this.pickups.push({
-        x: laneCenter(safeLanes[i]),
-        y: -30,
-        r: 15,
-        kind: this.pickPickupKind(),
-        pulse: 0,
-      });
-    }
+    const lane = safeLanes[Math.floor(Math.random() * safeLanes.length)];
+    this.pickups.push({
+      x: laneCenter(lane),
+      y: -30,
+      r: 15,
+      kind: this.pickPickupKind(),
+      pulse: 0,
+    });
     return true;
   }
 
@@ -816,7 +809,7 @@ export class NeonRacerEngine {
     this.pickupTimer -= dt;
     if (this.pickupTimer <= 0) {
       const spawned = this.spawnPickup();
-      this.pickupTimer = spawned ? 0.25 + Math.random() * 0.2 : 0.08;
+      this.pickupTimer = spawned ? 1.0 + Math.random() * 0.8 : 0.2;
     }
 
     for (let i = this.traffic.length - 1; i >= 0; i--) {
