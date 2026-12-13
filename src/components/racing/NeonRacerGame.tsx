@@ -22,6 +22,10 @@ const INITIAL_HUD: RacerHudSnapshot = {
   nitro: 60,
   shield: false,
   magnetSeconds: 0,
+  doubleSeconds: 0,
+  slowmoSeconds: 0,
+  ghostSeconds: 0,
+  rushSeconds: 0,
 };
 
 const TABLET_MODE_KEY = 'duomi_neon_racer_tablet_mode_v1';
@@ -546,8 +550,13 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
                   </div>
                 </div>
 
-                {(hud.shield || hud.magnetSeconds > 0) && (
-                  <div className="flex flex-wrap justify-end gap-1 max-w-28">
+                {(hud.shield ||
+                  hud.magnetSeconds > 0 ||
+                  hud.doubleSeconds > 0 ||
+                  hud.slowmoSeconds > 0 ||
+                  hud.ghostSeconds > 0 ||
+                  hud.rushSeconds > 0) && (
+                  <div className="flex flex-wrap justify-end gap-1 max-w-36">
                     {hud.shield && (
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-emerald-400 text-emerald-400 bg-[#0b0f1a]/85">
                         {isEn ? 'Shield' : '护盾'}
@@ -556,6 +565,26 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
                     {hud.magnetSeconds > 0 && (
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-purple-400 text-purple-300 bg-[#0b0f1a]/85">
                         {isEn ? `Magnet ${hud.magnetSeconds.toFixed(1)}s` : `磁铁 ${hud.magnetSeconds.toFixed(1)}s`}
+                      </span>
+                    )}
+                    {hud.doubleSeconds > 0 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-amber-400 text-amber-300 bg-[#0b0f1a]/85">
+                        {isEn ? `2x Score ${hud.doubleSeconds.toFixed(1)}s` : `双倍 ${hud.doubleSeconds.toFixed(1)}s`}
+                      </span>
+                    )}
+                    {hud.slowmoSeconds > 0 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-cyan-400 text-cyan-300 bg-[#0b0f1a]/85">
+                        {isEn ? `Slow ${hud.slowmoSeconds.toFixed(1)}s` : `缓速 ${hud.slowmoSeconds.toFixed(1)}s`}
+                      </span>
+                    )}
+                    {hud.ghostSeconds > 0 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-fuchsia-400 text-fuchsia-300 bg-[#0b0f1a]/85">
+                        {isEn ? `Ghost ${hud.ghostSeconds.toFixed(1)}s` : `幽灵 ${hud.ghostSeconds.toFixed(1)}s`}
+                      </span>
+                    )}
+                    {hud.rushSeconds > 0 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-rose-400 text-rose-300 bg-[#0b0f1a]/85">
+                        {isEn ? `Rush ${hud.rushSeconds.toFixed(1)}s` : `狂飙 ${hud.rushSeconds.toFixed(1)}s`}
                       </span>
                     )}
                   </div>
@@ -616,8 +645,8 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
                   </div>
                   <div className="text-sky-300">
                     {isEn
-                      ? 'Items: Bomb blast · Shield · Magnet · Repair'
-                      : '道具：炸弹炸飞前车 · 护盾免伤 · 吸铁石 · 维修包'}
+                      ? 'Items: Bomb · Shield · Magnet · Repair · 2x · Slow · Ghost · Rush'
+                      : '道具：炸弹 · 护盾 · 磁铁 · 维修 · 双倍 · 子弹时间 · 幽灵 · 狂飙'}
                   </div>
                 </div>
 

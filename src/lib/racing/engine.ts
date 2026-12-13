@@ -2,7 +2,17 @@ import { RacerAudioController } from './audio';
 
 export type RacerMode = 'start' | 'playing' | 'paused' | 'gameover';
 export type PointerControlKey = 'left' | 'right' | 'gas' | 'brake' | 'boost';
-export type PickupKind = 'coin' | 'nitro' | 'bomb' | 'shield' | 'magnet' | 'repair';
+export type PickupKind =
+  | 'coin'
+  | 'nitro'
+  | 'bomb'
+  | 'shield'
+  | 'magnet'
+  | 'repair'
+  | 'double'
+  | 'slowmo'
+  | 'ghost'
+  | 'rush';
 
 export interface RacerHudSnapshot {
   mode: RacerMode;
@@ -13,6 +23,10 @@ export interface RacerHudSnapshot {
   nitro: number;
   shield: boolean;
   magnetSeconds: number;
+  doubleSeconds: number;
+  slowmoSeconds: number;
+  ghostSeconds: number;
+  rushSeconds: number;
 }
 
 export interface RacerFinalStats {
@@ -33,6 +47,7 @@ interface TrafficCar {
   speed: number;
   color: string;
   nearMissed: boolean;
+  phased: boolean;
   tilt: number;
   laneChangeDelay: number;
   signalTimer: number;
@@ -105,12 +120,16 @@ const TRAFFIC_TYPES = [
 ] as const;
 
 const PICKUP_DEFS: Record<PickupKind, { color: string; label: string; weight: number; attractable: boolean }> = {
-  coin: { color: '#facc15', label: '$', weight: 34, attractable: true },
-  nitro: { color: '#38bdf8', label: 'N', weight: 24, attractable: true },
-  bomb: { color: '#f97316', label: 'B', weight: 16, attractable: false },
-  shield: { color: '#34d399', label: 'S', weight: 10, attractable: false },
-  magnet: { color: '#c084fc', label: 'M', weight: 10, attractable: false },
-  repair: { color: '#4ade80', label: '+', weight: 6, attractable: false },
+  coin: { color: '#facc15', label: '$', weight: 28, attractable: true },
+  nitro: { color: '#38bdf8', label: 'N', weight: 18, attractable: true },
+  bomb: { color: '#f97316', label: 'B', weight: 12, attractable: false },
+  shield: { color: '#34d399', label: 'S', weight: 8, attractable: false },
+  magnet: { color: '#c084fc', label: 'M', weight: 8, attractable: false },
+  repair: { color: '#4ade80', label: '+', weight: 5, attractable: false },
+  double: { color: '#f59e0b', label: '2X', weight: 7, attractable: true },
+  slowmo: { color: '#06b6d4', label: 'T', weight: 6, attractable: false },
+  ghost: { color: '#e879f9', label: 'G', weight: 5, attractable: false },
+  rush: { color: '#fb7185', label: 'R', weight: 5, attractable: false },
 };
 
 function readBestScore(): number {
@@ -189,6 +208,10 @@ export class NeonRacerEngine {
   private invulnTimer = 0;
   private shield = false;
   private magnetTimer = 0;
+  private doubleScoreTimer = 0;
+  private slowmoTimer = 0;
+  private ghostTimer = 0;
+  private rushTimer = 0;
   private nitro = 60;
   private boosting = false;
   private roadScroll = 0;
@@ -227,7 +250,7 @@ export class NeonRacerEngine {
     this.locale = locale;
     this.audio = new RacerAudioController(
       () => this.mode === 'playing',
-      () => this.boosting
+      () => this.boosting || this.rushTimer > 0
     );
 
     this.boundKeyDown = (e) => this.handleKeyDown(e);
@@ -293,6 +316,10 @@ export class NeonRacerEngine {
     this.invulnTimer = 0;
     this.shield = false;
     this.magnetTimer = 0;
+    this.doubleScoreTimer = 0;
+    this.slowmoTimer = 0;
+    this.ghostTimer = 0;
+    this.rushTimer = 0;
     this.nitro = 60;
     this.boosting = false;
     this.roadScroll = 0;
@@ -426,10 +453,17 @@ export class NeonRacerEngine {
       speed,
       color,
       nearMissed: false,
+      phased: false,
       tilt: 0,
       laneChangeDelay,
       signalTimer: 0,
     });
+  }
+
+  private addScore(points: number): number {
+    const gained = points * (this.doubleScoreTimer > 0 ? 2 : 1);
+    this.score += gained;
+    return gained;
   }
 
   private tryStartLaneChange(car: TrafficCar): void {
@@ -528,8 +562,8 @@ export class NeonRacerEngine {
         blastedCount += 1;
       }
     }
-    const bonus = blastedCount > 0 ? blastedCount * 80 : 100;
-    this.score += bonus;
+    const baseBonus = blastedCount > 0 ? blastedCount * 80 : 100;
+    const bonus = this.addScore(baseBonus);
     this.shakeTimer = 0.35;
     const msg =
       blastedCount > 0
@@ -537,8 +571,8 @@ export class NeonRacerEngine {
           ? `BLAST x${blastedCount}! +${bonus}`
           : `炸飞 ${blastedCount} 辆! +${bonus}`
         : isEn
-          ? 'SHOCKWAVE! +100'
-          : '冲击波! +100';
+          ? `SHOCKWAVE! +${bonus}`
+          : `冲击波! +${bonus}`;
     this.addPopup(x, y - 28, msg, '#fb923c');
     this.spawnParticles(x, y, '#fb923c', 22, 1.4);
     this.audio.playBombSfx();
@@ -548,8 +582,8 @@ export class NeonRacerEngine {
     const isEn = this.locale === 'en';
     const { x, y, kind } = item;
     if (kind === 'coin') {
-      this.score += 100;
-      this.addPopup(x, y - 20, '+100', '#facc15');
+      const gained = this.addScore(100);
+      this.addPopup(x, y - 20, `+${gained}`, '#facc15');
       this.spawnParticles(x, y, '#facc15', 10, 0.9);
       this.audio.playTone(740, 0.1, 'triangle', 0.07, 1040);
     } else if (kind === 'nitro') {
@@ -561,8 +595,8 @@ export class NeonRacerEngine {
       this.triggerBomb(x, y);
     } else if (kind === 'shield') {
       if (this.shield) {
-        this.score += 120;
-        this.addPopup(x, y - 20, isEn ? 'SHIELD +120' : '护盾充能 +120', '#34d399');
+        const gained = this.addScore(120);
+        this.addPopup(x, y - 20, isEn ? `SHIELD +${gained}` : `护盾充能 +${gained}`, '#34d399');
       } else {
         this.shield = true;
         this.addPopup(x, y - 20, isEn ? 'SHIELD ON!' : '能量护盾!', '#34d399');
@@ -579,11 +613,32 @@ export class NeonRacerEngine {
         this.hp += 1;
         this.addPopup(x, y - 20, isEn ? '+1 HP!' : '+1 耐久修复!', '#4ade80');
       } else {
-        this.score += 150;
-        this.addPopup(x, y - 20, isEn ? 'FULL HP +150' : '满血 +150', '#4ade80');
+        const gained = this.addScore(150);
+        this.addPopup(x, y - 20, isEn ? `FULL HP +${gained}` : `满血 +${gained}`, '#4ade80');
       }
       this.spawnParticles(x, y, '#4ade80', 14, 1.0);
       this.audio.playTone(620, 0.15, 'triangle', 0.08, 980);
+    } else if (kind === 'double') {
+      this.doubleScoreTimer = 8.0;
+      this.addPopup(x, y - 20, isEn ? '2X SCORE 8s!' : '双倍积分 8s!', '#f59e0b');
+      this.spawnParticles(x, y, '#f59e0b', 14, 1.0);
+      this.audio.playTone(660, 0.18, 'triangle', 0.08, 1320);
+    } else if (kind === 'slowmo') {
+      this.slowmoTimer = 6.0;
+      this.addPopup(x, y - 20, isEn ? 'SLOW-MO 6s!' : '子弹时间 6s!', '#06b6d4');
+      this.spawnParticles(x, y, '#06b6d4', 14, 1.0);
+      this.audio.playTone(720, 0.22, 'sine', 0.08, 320);
+    } else if (kind === 'ghost') {
+      this.ghostTimer = 5.0;
+      this.addPopup(x, y - 20, isEn ? 'GHOST 5s!' : '幽灵穿透 5s!', '#e879f9');
+      this.spawnParticles(x, y, '#e879f9', 14, 1.0);
+      this.audio.playTone(540, 0.2, 'sine', 0.08, 860);
+    } else if (kind === 'rush') {
+      this.rushTimer = 4.5;
+      this.nitro = Math.min(100, this.nitro + 25);
+      this.addPopup(x, y - 20, isEn ? 'TURBO RUSH!' : '狂飙冲撞 4.5s!', '#fb7185');
+      this.spawnParticles(x, y, '#fb7185', 16, 1.2);
+      this.audio.playTone(360, 0.22, 'sawtooth', 0.08, 960);
     }
   }
 
@@ -630,7 +685,22 @@ export class NeonRacerEngine {
       this.boosting = false;
     }
 
-    if (this.boosting) {
+    if (this.rushTimer > 0) {
+      const targetRush = maxNormalSpeed + 310;
+      this.speed += (targetRush - this.speed) * Math.min(1, dt * 7);
+      if (Math.random() < 0.9) {
+        this.particles.push({
+          x: this.player.x + (Math.random() - 0.5) * 20,
+          y: this.player.y + this.player.h / 2 + 4,
+          vx: (Math.random() - 0.5) * 60,
+          vy: 160 + Math.random() * 140,
+          size: 4 + Math.random() * 4.5,
+          color: Math.random() < 0.5 ? '#fb7185' : '#facc15',
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      }
+    } else if (this.boosting) {
       this.nitro = Math.max(0, this.nitro - 38 * dt);
       const targetBoost = maxNormalSpeed + 260;
       this.speed += (targetBoost - this.speed) * Math.min(1, dt * 6);
@@ -700,7 +770,7 @@ export class NeonRacerEngine {
 
     const distDelta = (this.speed * dt) / 14;
     this.distance += distDelta;
-    this.score += distDelta * (this.boosting ? 2.2 : 1.0);
+    this.addScore(distDelta * (this.boosting || this.rushTimer > 0 ? 2.2 : 1.0));
     this.roadScroll = (this.roadScroll + this.speed * dt) % 60;
 
     const speedKmh = Math.round(this.speed * 0.42);
@@ -709,8 +779,14 @@ export class NeonRacerEngine {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
     if (this.magnetTimer > 0) this.magnetTimer = Math.max(0, this.magnetTimer - dt);
+    if (this.doubleScoreTimer > 0) this.doubleScoreTimer = Math.max(0, this.doubleScoreTimer - dt);
+    if (this.slowmoTimer > 0) this.slowmoTimer = Math.max(0, this.slowmoTimer - dt);
+    if (this.ghostTimer > 0) this.ghostTimer = Math.max(0, this.ghostTimer - dt);
+    if (this.rushTimer > 0) this.rushTimer = Math.max(0, this.rushTimer - dt);
 
-    this.spawnTimer -= dt;
+    const trafficTimeScale = this.slowmoTimer > 0 ? 0.5 : 1;
+
+    this.spawnTimer -= dt * trafficTimeScale;
     if (this.spawnTimer <= 0) {
       this.spawnTraffic();
       const minInterval = Math.max(0.32, 0.95 - difficulty * 0.52);
@@ -720,26 +796,26 @@ export class NeonRacerEngine {
     this.pickupTimer -= dt;
     if (this.pickupTimer <= 0) {
       this.spawnPickup();
-      this.pickupTimer = 2.5 + Math.random() * 2.5;
+      this.pickupTimer = 1.9 + Math.random() * 1.9;
     }
 
     for (let i = this.traffic.length - 1; i >= 0; i--) {
       const car = this.traffic[i];
-      car.y += (this.speed - car.speed) * dt;
+      car.y += (this.speed - car.speed) * trafficTimeScale * dt;
 
       if (car.targetLane === car.lane) {
         if (car.laneChangeDelay !== Number.POSITIVE_INFINITY) {
-          car.laneChangeDelay -= dt;
+          car.laneChangeDelay -= dt * trafficTimeScale;
           if (car.laneChangeDelay <= 0 && car.y > 40 && car.y < p.y - 165) {
             this.tryStartLaneChange(car);
           }
         }
       } else if (car.signalTimer > 0) {
-        car.signalTimer = Math.max(0, car.signalTimer - dt);
+        car.signalTimer = Math.max(0, car.signalTimer - dt * trafficTimeScale);
       } else {
         const targetX = laneCenter(car.targetLane);
         const dxTarget = targetX - car.x;
-        const slideSpeed = 135 + difficulty * 55;
+        const slideSpeed = (135 + difficulty * 55) * trafficTimeScale;
         const step = Math.sign(dxTarget) * Math.min(Math.abs(dxTarget), slideSpeed * dt);
         car.x += step;
         car.tilt = Math.sign(dxTarget) * 0.1;
@@ -756,6 +832,26 @@ export class NeonRacerEngine {
       const dy = Math.abs(p.y - car.y);
 
       if (dx < hitW && dy < hitH) {
+        if (this.rushTimer > 0) {
+          this.shakeTimer = 0.14;
+          this.blastTrafficCar(car, p.x);
+          this.traffic.splice(i, 1);
+          const gained = this.addScore(60);
+          this.addPopup(p.x, p.y - 40, isEn ? `SMASH! +${gained}` : `撞飞! +${gained}`, '#fb7185');
+          this.audio.playTone(220, 0.14, 'sawtooth', 0.08, 420);
+          this.pushHud(speedKmh, true);
+          continue;
+        }
+        if (this.ghostTimer > 0 || car.phased) {
+          if (!car.phased) {
+            car.phased = true;
+            car.nearMissed = true;
+            const gained = this.addScore(30);
+            this.addPopup(p.x, p.y - 40, isEn ? `PHASE! +${gained}` : `穿透! +${gained}`, '#e879f9');
+            this.audio.playTone(680, 0.08, 'sine', 0.05, 960);
+          }
+          continue;
+        }
         if (this.shield) {
           this.shield = false;
           this.invulnTimer = 0.9;
@@ -787,9 +883,9 @@ export class NeonRacerEngine {
         if (dx < (p.w + car.w) * 0.5 + 24 && dy < (p.h + car.h) * 0.75) {
           car.nearMissed = true;
           this.nearMissCount += 1;
-          this.score += 50;
+          const gained = this.addScore(50);
           this.nitro = Math.min(100, this.nitro + 15);
-          this.addPopup(p.x, p.y - 46, isEn ? '+50 NEAR MISS!' : '+50 极限超车!', '#38bdf8');
+          this.addPopup(p.x, p.y - 46, isEn ? `+${gained} NEAR MISS!` : `+${gained} 极限超车!`, '#38bdf8');
           this.audio.playTone(580, 0.09, 'sine', 0.06, 880);
         } else {
           car.nearMissed = true;
@@ -882,6 +978,10 @@ export class NeonRacerEngine {
       nitro: Math.round(this.nitro),
       shield: this.shield,
       magnetSeconds: this.magnetTimer,
+      doubleSeconds: this.doubleScoreTimer,
+      slowmoSeconds: this.slowmoTimer,
+      ghostSeconds: this.ghostTimer,
+      rushSeconds: this.rushTimer,
     });
   }
 
@@ -1013,9 +1113,44 @@ export class NeonRacerEngine {
       ctx.moveTo(5.5, -1);
       ctx.lineTo(5.5, -6);
       ctx.stroke();
+    } else if (item.kind === 'slowmo') {
+      ctx.strokeStyle = '#0b0f1a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -4.5);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(3.8, 2);
+      ctx.stroke();
+    } else if (item.kind === 'ghost') {
+      ctx.fillStyle = '#0b0f1a';
+      ctx.beginPath();
+      ctx.arc(0, -1.5, 5.5, Math.PI, 0, false);
+      ctx.lineTo(5.5, 6.5);
+      ctx.lineTo(2.8, 4.5);
+      ctx.lineTo(0, 6.5);
+      ctx.lineTo(-2.8, 4.5);
+      ctx.lineTo(-5.5, 6.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e879f9';
+      ctx.fillRect(-3, -2, 2, 2);
+      ctx.fillRect(1, -2, 2, 2);
+    } else if (item.kind === 'rush') {
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(1.5, -8);
+      ctx.lineTo(-5, 1);
+      ctx.lineTo(-0.5, 1);
+      ctx.lineTo(-2, 8);
+      ctx.lineTo(5, -1);
+      ctx.lineTo(0.5, -1);
+      ctx.closePath();
+      ctx.fill();
     } else {
       ctx.fillStyle = '#0b0f1a';
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = item.kind === 'double' ? '900 11px sans-serif' : 'bold 12px sans-serif';
       ctx.fillText(def.label, 0, 1);
     }
 
@@ -1092,6 +1227,10 @@ export class NeonRacerEngine {
     const blinkHide = this.invulnTimer > 0 && Math.floor(this.invulnTimer * 14) % 2 === 0;
     if (!blinkHide) {
       const braking = Boolean(this.keys.ArrowDown || this.keys.KeyS || this.touchState.brake);
+      ctx.save();
+      if (this.ghostTimer > 0) {
+        ctx.globalAlpha = 0.52;
+      }
       this.drawCar(
         this.player.x,
         this.player.y,
@@ -1102,6 +1241,32 @@ export class NeonRacerEngine {
         true,
         braking
       );
+      ctx.restore();
+    }
+
+    if (this.ghostTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.8)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(this.player.x, this.player.y, 44 + Math.sin(performance.now() * 0.012) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (this.rushTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.9)';
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.14)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(this.player.x, this.player.y - this.player.h * 0.68);
+      ctx.lineTo(this.player.x + this.player.w * 0.72, this.player.y + this.player.h * 0.48);
+      ctx.lineTo(this.player.x - this.player.w * 0.72, this.player.y + this.player.h * 0.48);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     if (this.magnetTimer > 0) {
@@ -1156,7 +1321,15 @@ export class NeonRacerEngine {
     }
     ctx.globalAlpha = 1;
 
-    if (this.boosting) {
+    const vigColor =
+      this.rushTimer > 0
+        ? 'rgba(251, 113, 133, 0.24)'
+        : this.slowmoTimer > 0
+          ? 'rgba(6, 182, 212, 0.2)'
+          : this.boosting
+            ? 'rgba(56, 189, 248, 0.22)'
+            : null;
+    if (vigColor) {
       const vig = ctx.createRadialGradient(
         CANVAS_W / 2,
         CANVAS_H / 2,
@@ -1165,8 +1338,8 @@ export class NeonRacerEngine {
         CANVAS_H / 2,
         CANVAS_W * 0.9
       );
-      vig.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      vig.addColorStop(1, 'rgba(56, 189, 248, 0.22)');
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, vigColor);
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
     }
