@@ -32,6 +32,16 @@ const INITIAL_HUD: RacerHudSnapshot = {
 
 const TABLET_MODE_KEY = 'duomi_neon_racer_tablet_mode_v1';
 const SWIPE_MODE_KEY = 'duomi_neon_racer_swipe_mode_v1';
+const GYRO_INVERT_KEY = 'duomi_neon_racer_gyro_invert_v1';
+
+function getInitialGyroInvert(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(GYRO_INVERT_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
 
 function getInitialTabletMode(): boolean {
   if (typeof window === 'undefined') return false;
@@ -56,17 +66,25 @@ function getInitialSwipeMode(): boolean {
   return true;
 }
 
-function readRawTiltAngle(e: DeviceOrientationEvent): number | null {
+function readScreenTiltDegrees(e: DeviceOrientationEvent): number | null {
+  if (typeof e.beta !== 'number' || typeof e.gamma !== 'number') return null;
+
   const rawScreenAngle =
     window.screen?.orientation?.angle ??
     (window as Window & { orientation?: number }).orientation ??
     0;
   const angle = ((Number(rawScreenAngle) % 360) + 360) % 360;
+  const theta = (angle * Math.PI) / 180;
 
-  if (angle === 90) return typeof e.beta === 'number' ? e.beta : null;
-  if (angle === 270) return typeof e.beta === 'number' ? -e.beta : null;
-  if (angle === 180) return typeof e.gamma === 'number' ? -e.gamma : null;
-  return typeof e.gamma === 'number' ? e.gamma : null;
+  const b = (e.beta * Math.PI) / 180;
+  const g = (e.gamma * Math.PI) / 180;
+
+  // Project world gravity onto the device's natural (x, y) plane to avoid Euler gimbal lock
+  const gx = Math.cos(b) * Math.sin(g);
+  const gy = -Math.sin(b);
+  const gScreenRight = Math.max(-1, Math.min(1, gx * Math.cos(theta) - gy * Math.sin(theta)));
+
+  return (Math.asin(gScreenRight) * 180) / Math.PI;
 }
 
 export function NeonRacerGame({ locale }: NeonRacerGameProps) {
@@ -80,6 +98,7 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
   const [tabletMode, setTabletMode] = useState<boolean>(getInitialTabletMode);
   const [swipeEnabled, setSwipeEnabled] = useState<boolean>(getInitialSwipeMode);
   const [gyroEnabled, setGyroEnabled] = useState<boolean>(false);
+  const [gyroInvert, setGyroInvert] = useState<boolean>(getInitialGyroInvert);
   const [gyroHint, setGyroHint] = useState<string>('');
   const [tiltIndicator, setTiltIndicator] = useState<number>(0);
 
@@ -90,7 +109,9 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
     pointerId: null,
     lastX: 0,
   });
-  const gyroZeroRef = useRef<number | null>(null);
+  const gyroZeroRef = useRef<number | null>(0);
+  const gyroSmoothRef = useRef<number>(0);
+  const gyroInvertRef = useRef<boolean>(gyroInvert);
   const gyroSignalReceivedRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -147,16 +168,27 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
   }, [swipeEnabled]);
 
   useEffect(() => {
+    gyroInvertRef.current = gyroInvert;
+    try {
+      localStorage.setItem(GYRO_INVERT_KEY, gyroInvert ? 'on' : 'off');
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [gyroInvert]);
+
+  useEffect(() => {
     if (!gyroEnabled) {
+      gyroSmoothRef.current = 0;
       engineRef.current?.setTiltSteer(0);
       return;
     }
 
-    gyroZeroRef.current = null;
+    gyroZeroRef.current = 0;
+    gyroSmoothRef.current = 0;
     gyroSignalReceivedRef.current = false;
 
     const handleOrientation = (e: DeviceOrientationEvent) => {
-      const raw = readRawTiltAngle(e);
+      const raw = readScreenTiltDegrees(e);
       if (raw === null || Number.isNaN(raw)) return;
 
       if (!gyroSignalReceivedRef.current) {
@@ -169,23 +201,34 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
       }
 
       const delta = raw - gyroZeroRef.current;
-      const deadzone = 3.5;
-      const maxTilt = 25;
-      let steer = 0;
+      const deadzone = 2.5;
+      const maxTilt = 18;
+      let targetSteer = 0;
       if (Math.abs(delta) >= deadzone) {
-        steer = Math.sign(delta) * Math.min(1, (Math.abs(delta) - deadzone) / (maxTilt - deadzone));
+        const norm = Math.min(1, (Math.abs(delta) - deadzone) / (maxTilt - deadzone));
+        targetSteer = Math.sign(delta) * norm;
+      }
+      if (gyroInvertRef.current) {
+        targetSteer = -targetSteer;
       }
 
-      engineRef.current?.setTiltSteer(steer);
-      setTiltIndicator(steer);
+      const smoothed = gyroSmoothRef.current * 0.45 + targetSteer * 0.55;
+      const finalSteer = Math.abs(smoothed) < 0.02 && targetSteer === 0 ? 0 : smoothed;
+      gyroSmoothRef.current = finalSteer;
+
+      engineRef.current?.setTiltSteer(finalSteer);
+      setTiltIndicator(finalSteer);
     };
 
     const handleScreenRotate = () => {
-      gyroZeroRef.current = null;
+      gyroZeroRef.current = 0;
+      gyroSmoothRef.current = 0;
     };
 
+    const screenOrientation = window.screen?.orientation;
     window.addEventListener('deviceorientation', handleOrientation);
     window.addEventListener('orientationchange', handleScreenRotate);
+    screenOrientation?.addEventListener?.('change', handleScreenRotate);
 
     const noSignalTimer = setTimeout(() => {
       if (!gyroSignalReceivedRef.current) {
@@ -197,6 +240,7 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
       clearTimeout(noSignalTimer);
       window.removeEventListener('deviceorientation', handleOrientation);
       window.removeEventListener('orientationchange', handleScreenRotate);
+      screenOrientation?.removeEventListener?.('change', handleScreenRotate);
       engineRef.current?.setTiltSteer(0);
     };
   }, [gyroEnabled, isEn]);
@@ -237,6 +281,7 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
 
   const handleCalibrateGyro = () => {
     gyroZeroRef.current = null;
+    gyroSmoothRef.current = 0;
     setTiltIndicator(0);
     engineRef.current?.setTiltSteer(0);
   };
@@ -358,6 +403,15 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
               className="px-2.5 py-1 rounded-lg text-xs font-bold border-2 border-black bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer shadow-[2px_2px_0_rgba(0,0,0,0.85)] active:translate-y-0.5"
             >
               {isEn ? 'Calibrate' : '校准中心'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setGyroInvert((v) => !v)}
+              className={modeChipClass(gyroInvert)}
+            >
+              {isEn
+                ? `Invert: ${gyroInvert ? 'ON' : 'OFF'}`
+                : `方向反转: ${gyroInvert ? '开' : '关'}`}
             </button>
             <div
               className="relative w-20 h-3 rounded-full bg-slate-800 border border-slate-600 overflow-hidden"
