@@ -1,14 +1,18 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { DuomiSteve } from '@/components/DuomiSteve';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { AppModeControl } from '@/components/AppModeControl';
 import { useTranslation } from '@/hooks/useTranslation';
+import { CAR_COLORS, findCarColor, getSavedCarColor, saveCarColor } from '@/lib/racing/car-colors';
 
 export default function Home() {
-  const { t, mounted } = useTranslation();
+  const { t, locale, mounted } = useTranslation();
+  const [racingColor, setRacingColor] = useState<string>(getSavedCarColor);
+  const selectedCarColor = findCarColor(racingColor) ?? CAR_COLORS[0];
 
   if (!mounted) {
     return (
@@ -212,18 +216,62 @@ export default function Home() {
         </Link>
 
         {/* Neon Racer Block */}
-        <Link href="/racing" className="group">
-          <div className="mc-card h-full p-4 sm:p-6 bg-[#F43F5E] hover:bg-[#E11D48] transition-transform hover:-translate-y-2 relative overflow-hidden">
-             <div className="absolute top-2 right-2 text-3xl sm:text-4xl opacity-50 rotate-12">🏎️</div>
-             <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3 sm:mb-4 drop-shadow-md">{t('Home.racingTitle')}</h2>
-             <p className="text-white/90 text-base sm:text-lg leading-relaxed font-sans whitespace-pre-line">
-               {t('Home.racingDesc')}
-             </p>
-             <div className="mt-4 sm:mt-6 inline-block bg-black/20 px-3 sm:px-4 py-2 sm:py-2 text-sm sm:text-base text-white font-bold border-2 border-white/50 group-hover:bg-black/30">
-               {t('Home.racingBtn')} &rarr;
-             </div>
+        <div className="group mc-card h-full p-4 sm:p-6 bg-[#F43F5E] hover:bg-[#E11D48] transition-transform hover:-translate-y-2 relative overflow-hidden flex flex-col justify-between">
+          <Link
+            href="/racing"
+            aria-label={t('Home.racingTitle')}
+            className="absolute inset-0 z-0"
+          />
+          <div className="absolute top-2 right-2 text-3xl sm:text-4xl opacity-50 rotate-12 pointer-events-none">🏎️</div>
+          <div className="pointer-events-none">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3 sm:mb-4 drop-shadow-md">{t('Home.racingTitle')}</h2>
+            <p className="text-white/90 text-base sm:text-lg leading-relaxed font-sans whitespace-pre-line">
+              {t('Home.racingDesc')}
+            </p>
           </div>
-        </Link>
+
+          <div className="mt-4 sm:mt-5 flex flex-col gap-3">
+            <div className="relative z-10 inline-flex flex-wrap items-center gap-2 bg-black/25 border-2 border-black/40 rounded-lg px-2.5 py-2 w-fit">
+              <span className="text-xs font-sans font-bold text-white/95">
+                {t('Home.racingColorLabel')}:
+              </span>
+              <div className="flex items-center gap-1.5">
+                {CAR_COLORS.map((c) => {
+                  const active = racingColor === c.hex;
+                  const label = locale === 'en' ? c.en : c.zh;
+                  return (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      onClick={() => {
+                        setRacingColor(c.hex);
+                        saveCarColor(c.hex);
+                      }}
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={active}
+                      className={`w-6 h-6 rounded-full border-2 border-black cursor-pointer transition-transform ${
+                        active
+                          ? 'ring-2 ring-white scale-[1.15] shadow-[0_0_8px_rgba(255,255,255,0.65)]'
+                          : 'opacity-85 hover:opacity-100 hover:scale-105'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  );
+                })}
+              </div>
+              <span className="text-xs font-sans font-bold text-yellow-200">
+                {locale === 'en' ? selectedCarColor.en : selectedCarColor.zh}
+              </span>
+            </div>
+
+            <div className="pointer-events-none">
+              <div className="inline-block bg-black/20 px-3 sm:px-4 py-2 sm:py-2 text-sm sm:text-base text-white font-bold border-2 border-white/50 group-hover:bg-black/30">
+                {t('Home.racingBtn')} &rarr;
+              </div>
+            </div>
+          </div>
+        </div>
 
       </div>
 

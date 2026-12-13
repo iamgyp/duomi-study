@@ -7,17 +7,11 @@ import {
   type RacerFinalStats,
   type RacerHudSnapshot,
 } from '@/lib/racing/engine';
+import { CAR_COLORS, getSavedCarColor, saveCarColor } from '@/lib/racing/car-colors';
 
 interface NeonRacerGameProps {
   locale: 'zh' | 'en';
 }
-
-const CAR_COLORS = [
-  { hex: '#ef4444', zh: '烈焰红', en: 'Blaze Red' },
-  { hex: '#38bdf8', zh: '极光蓝', en: 'Aurora Cyan' },
-  { hex: '#facc15', zh: '闪电黄', en: 'Bolt Yellow' },
-  { hex: '#a855f7', zh: '幻影紫', en: 'Phantom Violet' },
-] as const;
 
 const INITIAL_HUD: RacerHudSnapshot = {
   mode: 'start',
@@ -92,7 +86,7 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<NeonRacerEngine | null>(null);
 
-  const [carColor, setCarColor] = useState<string>('#ef4444');
+  const [carColor, setCarColor] = useState<string>(getSavedCarColor);
   const [bgmEnabled, setBgmEnabled] = useState<boolean>(true);
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(true);
   const [tabletMode, setTabletMode] = useState<boolean>(getInitialTabletMode);
@@ -141,6 +135,7 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
 
   useEffect(() => {
     engineRef.current?.setCarColor(carColor);
+    saveCarColor(carColor);
   }, [carColor]);
 
   useEffect(() => {
@@ -580,17 +575,19 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
                     : '躲避车流 · 极限超车 · 撞击道具即时生效'}
                 </p>
 
-                <div className="flex gap-2.5 mb-3.5">
+                <div className="flex flex-wrap justify-center gap-2.5 mb-3.5">
                   {CAR_COLORS.map((c) => (
                     <button
                       key={c.hex}
                       type="button"
                       onClick={() => setCarColor(c.hex)}
+                      title={isEn ? c.en : c.zh}
                       aria-label={isEn ? c.en : c.zh}
+                      aria-pressed={carColor === c.hex}
                       className={`w-7 h-7 rounded-full border-2 cursor-pointer transition-transform ${
                         carColor === c.hex
-                          ? 'border-white scale-[1.14] shadow-[0_0_14px_rgba(255,255,255,0.5)]'
-                          : 'border-transparent hover:scale-105'
+                          ? 'border-slate-900 ring-2 ring-white scale-[1.14] shadow-[0_0_14px_rgba(255,255,255,0.5)]'
+                          : 'border-slate-800/70 hover:scale-105'
                       }`}
                       style={{ backgroundColor: c.hex }}
                     />

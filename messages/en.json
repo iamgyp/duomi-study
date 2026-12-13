@@ -52,6 +52,7 @@
     "memoryBtn": "Enter Temple",
     "racingTitle": "Neon Racer",
     "racingDesc": "Casual arcade highway racer.\nBomb blasts, shields, magnets & nitro boost!",
+    "racingColorLabel": "Car Color",
     "racingBtn": "Hit the Road",
     "footer": "Created for Duomi with ❤️ | Version 1.0.0 (Beta)"
   },
