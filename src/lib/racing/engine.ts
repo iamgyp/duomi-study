@@ -1,7 +1,7 @@
 import { RacerAudioController } from './audio';
 
 export type RacerMode = 'start' | 'playing' | 'paused' | 'gameover';
-export type PointerControlKey = 'left' | 'right' | 'brake' | 'boost';
+export type PointerControlKey = 'left' | 'right' | 'gas' | 'brake' | 'boost';
 export type PickupKind = 'coin' | 'nitro' | 'bomb' | 'shield' | 'magnet' | 'repair';
 
 export interface RacerHudSnapshot {
@@ -165,9 +165,12 @@ export class NeonRacerEngine {
   private touchState: Record<PointerControlKey, boolean> = {
     left: false,
     right: false,
+    gas: false,
     brake: false,
     boost: false,
   };
+  private tiltSteer = 0;
+  private dragDeltaX = 0;
 
   private playerColor = '#ef4444';
   private bestScore = readBestScore();
@@ -249,6 +252,24 @@ export class NeonRacerEngine {
     this.touchState[key] = pressed;
   }
 
+  setTiltSteer(value: number): void {
+    this.tiltSteer = Math.max(-1, Math.min(1, Number.isFinite(value) ? value : 0));
+  }
+
+  steerDragDelta(deltaCanvasX: number): void {
+    if (this.mode !== 'playing' || !Number.isFinite(deltaCanvasX)) return;
+    this.dragDeltaX += deltaCanvasX;
+  }
+
+  private clearTouchInputs(): void {
+    this.touchState.left = false;
+    this.touchState.right = false;
+    this.touchState.gas = false;
+    this.touchState.brake = false;
+    this.touchState.boost = false;
+    this.dragDeltaX = 0;
+  }
+
   setSfxEnabled(enabled: boolean): void {
     this.audio.setSfxEnabled(enabled);
   }
@@ -283,6 +304,7 @@ export class NeonRacerEngine {
     this.pickups = [];
     this.particles = [];
     this.popups = [];
+    this.clearTouchInputs();
 
     this.pushHud(Math.round(this.speed * 0.42), true);
     this.render();
@@ -294,6 +316,7 @@ export class NeonRacerEngine {
   togglePause(): void {
     if (this.mode === 'playing') {
       this.mode = 'paused';
+      this.clearTouchInputs();
       this.audio.stopBgm();
       this.pushHud(Math.round(this.speed * 0.42), true);
     } else if (this.mode === 'paused') {
@@ -517,6 +540,7 @@ export class NeonRacerEngine {
 
   private triggerGameOver(): void {
     this.mode = 'gameover';
+    this.clearTouchInputs();
     const finalScore = Math.floor(this.score);
     let isNewRecord = false;
     if (finalScore > this.bestScore) {
@@ -542,7 +566,7 @@ export class NeonRacerEngine {
     const isEn = this.locale === 'en';
     const left = Boolean(this.keys.ArrowLeft || this.keys.KeyA || this.touchState.left);
     const right = Boolean(this.keys.ArrowRight || this.keys.KeyD || this.touchState.right);
-    const up = Boolean(this.keys.ArrowUp || this.keys.KeyW);
+    const up = Boolean(this.keys.ArrowUp || this.keys.KeyW || this.touchState.gas);
     const down = Boolean(this.keys.ArrowDown || this.keys.KeyS || this.touchState.brake);
     const wantBoost = Boolean(this.keys.Space || this.touchState.boost);
 
@@ -587,19 +611,33 @@ export class NeonRacerEngine {
     const p = this.player;
     const minX = ROAD_X + p.w / 2 + 4;
     const maxX = ROAD_X + ROAD_W - p.w / 2 - 4;
-    const steerDir = (right ? 1 : 0) - (left ? 1 : 0);
+    const digitalSteer = (right ? 1 : 0) - (left ? 1 : 0);
+    const steerInput = digitalSteer !== 0 ? digitalSteer : this.tiltSteer;
     const steerAccel = 1850;
     const maxSteerV = 340;
 
-    if (steerDir !== 0) {
-      p.vx += steerDir * steerAccel * dt;
-      p.vx = Math.max(-maxSteerV, Math.min(maxSteerV, p.vx));
+    if (Math.abs(this.dragDeltaX) > 0.01) {
+      const clampedDelta = Math.max(-90, Math.min(90, this.dragDeltaX));
+      this.dragDeltaX = 0;
+      p.x += clampedDelta;
+      p.vx = Math.max(-maxSteerV, Math.min(maxSteerV, clampedDelta / Math.max(dt, 0.016)));
     } else {
-      p.vx *= Math.pow(0.001, dt);
-      if (Math.abs(p.vx) < 4) p.vx = 0;
+      this.dragDeltaX = 0;
+      if (steerInput !== 0) {
+        const targetVx = steerInput * maxSteerV;
+        if (digitalSteer !== 0) {
+          p.vx += digitalSteer * steerAccel * dt;
+          p.vx = Math.max(-maxSteerV, Math.min(maxSteerV, p.vx));
+        } else {
+          p.vx += (targetVx - p.vx) * Math.min(1, dt * 12);
+        }
+      } else {
+        p.vx *= Math.pow(0.001, dt);
+        if (Math.abs(p.vx) < 4) p.vx = 0;
+      }
+      p.x += p.vx * dt;
     }
 
-    p.x += p.vx * dt;
     if (p.x < minX) {
       p.x = minX;
       p.vx = 0;

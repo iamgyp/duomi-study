@@ -23,7 +23,7 @@ export default function RacingPage() {
   return (
     <main className="min-h-screen bg-[#141820] bg-[radial-gradient(#252e3d_1px,transparent_1px)] [background-size:16px_16px] text-white flex flex-col items-center p-3 sm:p-5 font-[var(--font-pixel)]">
       {/* Top Navbar */}
-      <div className="w-full max-w-4xl flex items-center justify-between gap-3 mb-4 bg-[#1F2530] border-3 border-black p-3 rounded-xl shadow-[4px_4px_0_rgba(0,0,0,0.6)]">
+      <div className="w-full max-w-5xl flex items-center justify-between gap-3 mb-3 bg-[#1F2530] border-3 border-black p-3 rounded-xl shadow-[4px_4px_0_rgba(0,0,0,0.6)]">
         <div className="flex items-center gap-3">
           <Link
             href="/"
@@ -41,8 +41,8 @@ export default function RacingPage() {
               </h1>
               <p className="hidden sm:block text-[11px] text-gray-400 font-sans">
                 {locale === 'en'
-                  ? 'Casual arcade racer · Bomb blast · Shield · Magnet · Synthwave BGM'
-                  : '课间休闲赛车 · 炸弹炸飞前车 · 护盾/磁铁/维修道具 · 合成器音效'}
+                  ? 'Casual arcade racer · Tablet split pads, swipe & gyro · Bomb & power-ups'
+                  : '课间休闲赛车 · 支持平板分侧/划屏/重力感应 · 炸弹与多种道具'}
               </p>
             </div>
           </div>
@@ -56,7 +56,7 @@ export default function RacingPage() {
       </div>
 
       {/* Racing Game Stage */}
-      <div className="w-full max-w-4xl flex justify-center">
+      <div className="w-full max-w-5xl flex justify-center">
         <NeonRacerGame locale={locale} />
       </div>
     </main>
