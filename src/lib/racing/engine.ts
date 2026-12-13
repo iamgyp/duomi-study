@@ -25,6 +25,7 @@ export interface RacerFinalStats {
 
 interface TrafficCar {
   lane: number;
+  targetLane: number;
   x: number;
   y: number;
   w: number;
@@ -32,6 +33,9 @@ interface TrafficCar {
   speed: number;
   color: string;
   nearMissed: boolean;
+  tilt: number;
+  laneChangeDelay: number;
+  signalTimer: number;
 }
 
 interface BlastedCar {
@@ -95,9 +99,9 @@ const LANE_W = ROAD_W / LANE_COUNT;
 const BEST_KEY = 'duomi_neon_racer_best_v1';
 
 const TRAFFIC_TYPES = [
-  { w: 38, h: 68, minSpeed: 120, maxSpeed: 210, colors: ['#60a5fa', '#34d399', '#fb923c', '#e2e8f0'] },
-  { w: 38, h: 70, minSpeed: 170, maxSpeed: 260, colors: ['#f472b6', '#22d3ee', '#facc15'] },
-  { w: 46, h: 98, minSpeed: 90, maxSpeed: 150, colors: ['#94a3b8', '#f87171', '#fbbf24'] },
+  { w: 46, h: 70, minSpeed: 120, maxSpeed: 210, colors: ['#60a5fa', '#34d399', '#fb923c', '#e2e8f0'] },
+  { w: 44, h: 72, minSpeed: 170, maxSpeed: 260, colors: ['#f472b6', '#22d3ee', '#facc15'] },
+  { w: 52, h: 100, minSpeed: 90, maxSpeed: 150, colors: ['#94a3b8', '#f87171', '#fbbf24'] },
 ] as const;
 
 const PICKUP_DEFS: Record<PickupKind, { color: string; label: string; weight: number; attractable: boolean }> = {
@@ -193,10 +197,10 @@ export class NeonRacerEngine {
   private shakeTimer = 0;
 
   private player = {
-    x: CANVAS_W / 2,
+    x: laneCenter(1),
     y: CANVAS_H - 125,
-    w: 40,
-    h: 72,
+    w: 46,
+    h: 74,
     vx: 0,
     tilt: 0,
   };
@@ -295,7 +299,7 @@ export class NeonRacerEngine {
     this.spawnTimer = 0.6;
     this.pickupTimer = 2.0;
     this.shakeTimer = 0;
-    this.player.x = CANVAS_W / 2;
+    this.player.x = laneCenter(1);
     this.player.vx = 0;
     this.player.tilt = 0;
     this.traffic = [];
@@ -392,7 +396,10 @@ export class NeonRacerEngine {
     const difficulty = Math.min(1, this.distance / 2800);
     const blockedNearTop = new Set<number>();
     for (const car of this.traffic) {
-      if (car.y < 190) blockedNearTop.add(car.lane);
+      if (car.y < 190) {
+        blockedNearTop.add(car.lane);
+        blockedNearTop.add(car.targetLane);
+      }
     }
     const freeLanes: number[] = [];
     for (let l = 0; l < LANE_COUNT; l++) {
@@ -406,9 +413,12 @@ export class NeonRacerEngine {
     const color = spec.colors[Math.floor(Math.random() * spec.colors.length)];
     const baseSpd = spec.minSpeed + Math.random() * (spec.maxSpeed - spec.minSpeed);
     const speed = baseSpd * (1 + difficulty * 0.35);
+    const changeChance = 0.22 + difficulty * 0.26;
+    const laneChangeDelay = Math.random() < changeChance ? 0.55 + Math.random() * 1.1 : Number.POSITIVE_INFINITY;
 
     this.traffic.push({
       lane,
+      targetLane: lane,
       x: laneCenter(lane),
       y: -spec.h,
       w: spec.w,
@@ -416,7 +426,46 @@ export class NeonRacerEngine {
       speed,
       color,
       nearMissed: false,
+      tilt: 0,
+      laneChangeDelay,
+      signalTimer: 0,
     });
+  }
+
+  private tryStartLaneChange(car: TrafficCar): void {
+    const candidates = [car.lane - 1, car.lane + 1].filter((l) => l >= 0 && l < LANE_COUNT);
+    if (candidates.length === 0) return;
+    if (candidates.length === 2 && Math.random() < 0.5) {
+      candidates.reverse();
+    }
+
+    for (const nextLane of candidates) {
+      let laneBusy = false;
+      const bandLanes = new Set<number>([nextLane]);
+
+      for (const other of this.traffic) {
+        if (other === car) continue;
+        const dy = Math.abs(other.y - car.y);
+        if (dy < 125 && (other.lane === nextLane || other.targetLane === nextLane)) {
+          laneBusy = true;
+          break;
+        }
+        if (dy < 165) {
+          bandLanes.add(other.lane);
+          bandLanes.add(other.targetLane);
+        }
+      }
+
+      // Never block all lanes in a vertical band so the player always has an escape route
+      if (!laneBusy && bandLanes.size < LANE_COUNT) {
+        car.targetLane = nextLane;
+        car.signalTimer = 0.5;
+        car.laneChangeDelay = 1.8 + Math.random() * 1.8;
+        return;
+      }
+    }
+
+    car.laneChangeDelay = 0.7;
   }
 
   private pickPickupKind(): PickupKind {
@@ -678,8 +727,31 @@ export class NeonRacerEngine {
       const car = this.traffic[i];
       car.y += (this.speed - car.speed) * dt;
 
-      const hitW = (p.w + car.w) * 0.42;
-      const hitH = (p.h + car.h) * 0.43;
+      if (car.targetLane === car.lane) {
+        if (car.laneChangeDelay !== Number.POSITIVE_INFINITY) {
+          car.laneChangeDelay -= dt;
+          if (car.laneChangeDelay <= 0 && car.y > 40 && car.y < p.y - 165) {
+            this.tryStartLaneChange(car);
+          }
+        }
+      } else if (car.signalTimer > 0) {
+        car.signalTimer = Math.max(0, car.signalTimer - dt);
+      } else {
+        const targetX = laneCenter(car.targetLane);
+        const dxTarget = targetX - car.x;
+        const slideSpeed = 135 + difficulty * 55;
+        const step = Math.sign(dxTarget) * Math.min(Math.abs(dxTarget), slideSpeed * dt);
+        car.x += step;
+        car.tilt = Math.sign(dxTarget) * 0.1;
+        if (Math.abs(targetX - car.x) < 0.5) {
+          car.x = targetX;
+          car.lane = car.targetLane;
+          car.tilt = 0;
+        }
+      }
+
+      const hitW = (p.w + car.w) * 0.48;
+      const hitH = (p.h + car.h) * 0.45;
       const dx = Math.abs(p.x - car.x);
       const dy = Math.abs(p.y - car.y);
 
@@ -821,7 +893,8 @@ export class NeonRacerEngine {
     color: string,
     tilt = 0,
     isPlayer = false,
-    braking = false
+    braking = false,
+    turnSignal: -1 | 0 | 1 = 0
   ): void {
     const ctx = this.ctx;
     ctx.save();
@@ -871,6 +944,13 @@ export class NeonRacerEngine {
     ctx.fillStyle = braking ? '#ff1f4b' : '#be123c';
     ctx.fillRect(-w * 0.36, h / 2 - 5, 8, 4);
     ctx.fillRect(w * 0.36 - 8, h / 2 - 5, 8, 4);
+
+    if (turnSignal !== 0 && Math.floor(performance.now() / 90) % 2 === 0) {
+      ctx.fillStyle = '#fbbf24';
+      const sigX = turnSignal < 0 ? -w / 2 - 1 : w / 2 - 4;
+      ctx.fillRect(sigX, -h / 2 + 2, 5, 7);
+      ctx.fillRect(sigX, h / 2 - 9, 5, 7);
+    }
 
     ctx.restore();
   }
@@ -992,7 +1072,9 @@ export class NeonRacerEngine {
     }
 
     for (const car of this.traffic) {
-      this.drawCar(car.x, car.y, car.w, car.h, car.color, 0, false, false);
+      const turnSignal: -1 | 0 | 1 =
+        car.targetLane === car.lane ? 0 : car.targetLane < car.lane ? -1 : 1;
+      this.drawCar(car.x, car.y, car.w, car.h, car.color, car.tilt, false, false, turnSignal);
     }
 
     for (const bc of this.blastedCars) {
