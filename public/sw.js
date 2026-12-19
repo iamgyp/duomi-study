@@ -1,5 +1,5 @@
 // Service Worker for Duomi Study (多米习题站)
-const CACHE_NAME = 'duomi-study-v2';
+const CACHE_NAME = 'duomi-study-v3';
 
 const STATIC_ASSETS = [
   '/',

@@ -443,8 +443,8 @@ export class NeonRacerEngine {
     const color = spec.colors[Math.floor(Math.random() * spec.colors.length)];
     const baseSpd = spec.minSpeed + Math.random() * (spec.maxSpeed - spec.minSpeed);
     const speed = baseSpd * (1 + difficulty * 0.35);
-    const changeChance = 0.22 + difficulty * 0.26;
-    const laneChangeDelay = Math.random() < changeChance ? 0.55 + Math.random() * 1.1 : Number.POSITIVE_INFINITY;
+    const changeChance = 0.45 + difficulty * 0.25;
+    const laneChangeDelay = Math.random() < changeChance ? 0.05 + Math.random() * 0.35 : Number.POSITIVE_INFINITY;
 
     this.traffic.push({
       lane,
@@ -495,9 +495,10 @@ export class NeonRacerEngine {
 
       // Never block all lanes in a vertical band so the player always has an escape route
       if (!laneBusy && bandLanes.size < LANE_COUNT) {
+        const relSpeed = Math.max(180, this.speed - car.speed);
         car.targetLane = nextLane;
-        car.signalTimer = 1.0;
-        car.laneChangeDelay = 1.8 + Math.random() * 1.8;
+        car.signalTimer = Math.max(0.35, Math.min(0.85, 220 / relSpeed));
+        car.laneChangeDelay = 1.4 + Math.random() * 1.4;
         if (car.y > -20 && car.y < this.player.y) {
           this.audio.playTone(880, 0.045, 'sine', 0.025, 660);
         }
@@ -506,7 +507,7 @@ export class NeonRacerEngine {
       }
     }
 
-    car.laneChangeDelay = 0.7;
+    car.laneChangeDelay = 0.15;
   }
 
   private pickPickupKind(): PickupKind {
@@ -826,7 +827,7 @@ export class NeonRacerEngine {
       if (car.targetLane === car.lane) {
         if (car.laneChangeDelay !== Number.POSITIVE_INFINITY) {
           car.laneChangeDelay -= dt * trafficTimeScale;
-          if (car.laneChangeDelay <= 0 && car.y > 40 && car.y < p.y - 200) {
+          if (car.laneChangeDelay <= 0 && car.y > 0 && car.y < p.y - 160) {
             this.tryStartLaneChange(car);
           }
         }
@@ -835,7 +836,7 @@ export class NeonRacerEngine {
       } else {
         const targetX = laneCenter(car.targetLane);
         const dxTarget = targetX - car.x;
-        const slideSpeed = (135 + difficulty * 55) * trafficTimeScale;
+        const slideSpeed = (160 + difficulty * 65) * trafficTimeScale;
         const step = Math.sign(dxTarget) * Math.min(Math.abs(dxTarget), slideSpeed * dt);
         car.x += step;
         car.tilt = Math.sign(dxTarget) * 0.1;
