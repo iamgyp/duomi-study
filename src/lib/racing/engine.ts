@@ -14,6 +14,8 @@ export type PickupKind =
   | 'ghost'
   | 'rush';
 
+export type LaneAlertDirection = 'left' | 'right' | 'both' | null;
+
 export interface RacerHudSnapshot {
   mode: RacerMode;
   score: number;
@@ -27,6 +29,7 @@ export interface RacerHudSnapshot {
   slowmoSeconds: number;
   ghostSeconds: number;
   rushSeconds: number;
+  laneAlert: LaneAlertDirection;
 }
 
 export interface RacerFinalStats {
@@ -493,8 +496,12 @@ export class NeonRacerEngine {
       // Never block all lanes in a vertical band so the player always has an escape route
       if (!laneBusy && bandLanes.size < LANE_COUNT) {
         car.targetLane = nextLane;
-        car.signalTimer = 0.5;
+        car.signalTimer = 0.65;
         car.laneChangeDelay = 1.8 + Math.random() * 1.8;
+        if (car.y > -20 && car.y < this.player.y) {
+          this.audio.playTone(880, 0.045, 'sine', 0.025, 660);
+        }
+        this.pushHud(Math.round(this.speed * 0.42), true);
         return;
       }
     }
@@ -836,6 +843,7 @@ export class NeonRacerEngine {
           car.x = targetX;
           car.lane = car.targetLane;
           car.tilt = 0;
+          this.pushHud(speedKmh, true);
         }
       }
 
@@ -979,6 +987,22 @@ export class NeonRacerEngine {
     }
   }
 
+  private getLaneAlert(): LaneAlertDirection {
+    if (this.mode !== 'playing') return null;
+    let hasLeft = false;
+    let hasRight = false;
+    for (const car of this.traffic) {
+      if (car.targetLane === car.lane) continue;
+      if (car.y < -car.h || car.y > this.player.y + 40) continue;
+      if (car.targetLane < car.lane) hasLeft = true;
+      else hasRight = true;
+    }
+    if (hasLeft && hasRight) return 'both';
+    if (hasLeft) return 'left';
+    if (hasRight) return 'right';
+    return null;
+  }
+
   private pushHud(speedKmh: number, force = false, now = performance.now()): void {
     if (!force && now - this.lastHudPush < 65) return;
     this.lastHudPush = now;
@@ -995,6 +1019,7 @@ export class NeonRacerEngine {
       slowmoSeconds: this.slowmoTimer,
       ghostSeconds: this.ghostTimer,
       rushSeconds: this.rushTimer,
+      laneAlert: this.getLaneAlert(),
     });
   }
 
@@ -1170,6 +1195,74 @@ export class NeonRacerEngine {
     ctx.restore();
   }
 
+  private drawLaneChangeGuide(car: TrafficCar, dir: -1 | 1, pulse: number): void {
+    const ctx = this.ctx;
+    const targetX = laneCenter(car.targetLane);
+    const laneLeft = ROAD_X + car.targetLane * LANE_W + 6;
+    const laneBoxW = LANE_W - 12;
+    const boxTop = car.y - car.h * 0.62;
+    const boxH = car.h * 1.24;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(251, 191, 36, ${0.14 + pulse * 0.14})`;
+    ctx.strokeStyle = `rgba(251, 146, 60, ${0.55 + pulse * 0.35})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    roundRect(ctx, laneLeft, boxTop, laneBoxW, boxH, 10, true);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(253, 224, 71, ${0.7 + pulse * 0.3})`;
+    ctx.fillStyle = `rgba(253, 224, 71, ${0.75 + pulse * 0.25})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(car.x, car.y);
+    ctx.lineTo(targetX - dir * 10, car.y);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(targetX, car.y);
+    ctx.lineTo(targetX - dir * 12, car.y - 7);
+    ctx.lineTo(targetX - dir * 12, car.y + 7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(251, 191, 36, ${0.65 + pulse * 0.35})`;
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, car.x - car.w / 2 - 5, car.y - car.h / 2 - 5, car.w + 10, car.h + 10, 10, false);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawLaneChangeBadge(car: TrafficCar, dir: -1 | 1, pulse: number): void {
+    if (car.y < -car.h * 0.5 || car.y > CANVAS_H - 20) return;
+    const ctx = this.ctx;
+    const isEn = this.locale === 'en';
+    const label = dir < 0 ? (isEn ? '◀ TURN LEFT' : '◀ 左转变道') : isEn ? 'TURN RIGHT ▶' : '右转变道 ▶';
+
+    ctx.save();
+    ctx.font = 'bold 11px sans-serif';
+    const textW = ctx.measureText(label).width;
+    const pillW = textW + 14;
+    const pillH = 20;
+    const pillX = Math.max(ROAD_X + 4, Math.min(ROAD_X + ROAD_W - pillW - 4, car.x - pillW / 2));
+    const preferredY = car.y < 128 ? car.y + car.h / 2 + 8 : car.y - car.h / 2 - pillH - 8;
+    const pillY = Math.max(8, Math.min(CANVAS_H - pillH - 8, preferredY));
+
+    ctx.fillStyle = `rgba(15, 23, 42, ${0.86 + pulse * 0.1})`;
+    ctx.strokeStyle = `rgba(251, 191, 36, ${0.7 + pulse * 0.3})`;
+    ctx.lineWidth = 1.8;
+    roundRect(ctx, pillX, pillY, pillW, pillH, 999, true);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fde047';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+    ctx.restore();
+  }
+
   private render(): void {
     const ctx = this.ctx;
     ctx.save();
@@ -1219,10 +1312,25 @@ export class NeonRacerEngine {
       this.drawPickup(item);
     }
 
+    const alertPulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.018);
+    for (const car of this.traffic) {
+      if (car.targetLane !== car.lane) {
+        const dir: -1 | 1 = car.targetLane < car.lane ? -1 : 1;
+        this.drawLaneChangeGuide(car, dir, alertPulse);
+      }
+    }
+
     for (const car of this.traffic) {
       const turnSignal: -1 | 0 | 1 =
         car.targetLane === car.lane ? 0 : car.targetLane < car.lane ? -1 : 1;
       this.drawCar(car.x, car.y, car.w, car.h, car.color, car.tilt, false, false, turnSignal);
+    }
+
+    for (const car of this.traffic) {
+      if (car.targetLane !== car.lane) {
+        const dir: -1 | 1 = car.targetLane < car.lane ? -1 : 1;
+        this.drawLaneChangeBadge(car, dir, alertPulse);
+      }
     }
 
     for (const bc of this.blastedCars) {
