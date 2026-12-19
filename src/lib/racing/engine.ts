@@ -496,7 +496,7 @@ export class NeonRacerEngine {
       // Never block all lanes in a vertical band so the player always has an escape route
       if (!laneBusy && bandLanes.size < LANE_COUNT) {
         car.targetLane = nextLane;
-        car.signalTimer = 0.65;
+        car.signalTimer = 1.0;
         car.laneChangeDelay = 1.8 + Math.random() * 1.8;
         if (car.y > -20 && car.y < this.player.y) {
           this.audio.playTone(880, 0.045, 'sine', 0.025, 660);
@@ -826,7 +826,7 @@ export class NeonRacerEngine {
       if (car.targetLane === car.lane) {
         if (car.laneChangeDelay !== Number.POSITIVE_INFINITY) {
           car.laneChangeDelay -= dt * trafficTimeScale;
-          if (car.laneChangeDelay <= 0 && car.y > 40 && car.y < p.y - 165) {
+          if (car.laneChangeDelay <= 0 && car.y > 40 && car.y < p.y - 200) {
             this.tryStartLaneChange(car);
           }
         }
@@ -1083,11 +1083,16 @@ export class NeonRacerEngine {
     ctx.fillRect(-w * 0.36, h / 2 - 5, 8, 4);
     ctx.fillRect(w * 0.36 - 8, h / 2 - 5, 8, 4);
 
-    if (turnSignal !== 0 && Math.floor(performance.now() / 90) % 2 === 0) {
-      ctx.fillStyle = '#fbbf24';
-      const sigX = turnSignal < 0 ? -w / 2 - 1 : w / 2 - 4;
-      ctx.fillRect(sigX, -h / 2 + 2, 5, 7);
-      ctx.fillRect(sigX, h / 2 - 9, 5, 7);
+    if (turnSignal !== 0 && Math.floor(performance.now() / 110) % 2 === 0) {
+      const sigX = turnSignal < 0 ? -w / 2 - 4 : w / 2 - 3;
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+      ctx.beginPath();
+      ctx.arc(sigX + 3.5, -h / 2 + 7, 10, 0, Math.PI * 2);
+      ctx.arc(sigX + 3.5, h / 2 - 7, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(sigX, -h / 2 + 2, 7, 10);
+      ctx.fillRect(sigX, h / 2 - 12, 7, 10);
     }
 
     ctx.restore();
@@ -1198,39 +1203,44 @@ export class NeonRacerEngine {
   private drawLaneChangeGuide(car: TrafficCar, dir: -1 | 1, pulse: number): void {
     const ctx = this.ctx;
     const targetX = laneCenter(car.targetLane);
-    const laneLeft = ROAD_X + car.targetLane * LANE_W + 6;
-    const laneBoxW = LANE_W - 12;
-    const boxTop = car.y - car.h * 0.62;
-    const boxH = car.h * 1.24;
+    const laneLeft = ROAD_X + car.targetLane * LANE_W + 5;
+    const laneBoxW = LANE_W - 10;
+    const boxTop = car.y - car.h * 0.65;
+    const boxH = car.h * 1.65;
 
     ctx.save();
-    ctx.fillStyle = `rgba(251, 191, 36, ${0.14 + pulse * 0.14})`;
-    ctx.strokeStyle = `rgba(251, 146, 60, ${0.55 + pulse * 0.35})`;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([7, 5]);
+    ctx.fillStyle = `rgba(249, 115, 22, ${0.22 + pulse * 0.22})`;
+    ctx.strokeStyle = `rgba(253, 224, 71, ${0.75 + pulse * 0.25})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 5]);
     roundRect(ctx, laneLeft, boxTop, laneBoxW, boxH, 10, true);
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(253, 224, 71, ${0.7 + pulse * 0.3})`;
-    ctx.fillStyle = `rgba(253, 224, 71, ${0.75 + pulse * 0.25})`;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([5, 4]);
-    ctx.beginPath();
-    ctx.moveTo(car.x, car.y);
-    ctx.lineTo(targetX - dir * 10, car.y);
-    ctx.stroke();
-
     ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.moveTo(targetX, car.y);
-    ctx.lineTo(targetX - dir * 12, car.y - 7);
-    ctx.lineTo(targetX - dir * 12, car.y + 7);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillStyle = `rgba(254, 240, 138, ${0.8 + pulse * 0.2})`;
+    ctx.font = '900 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚠', targetX, car.y + car.h * 0.52);
 
-    ctx.strokeStyle = `rgba(251, 191, 36, ${0.65 + pulse * 0.35})`;
-    ctx.lineWidth = 2.5;
-    roundRect(ctx, car.x - car.w / 2 - 5, car.y - car.h / 2 - 5, car.w + 10, car.h + 10, 10, false);
+    const sweep = (performance.now() * 0.005) % 1;
+    for (let k = 0; k < 2; k++) {
+      const t = (sweep + k * 0.5) % 1;
+      const cx = car.x + (targetX - car.x) * t;
+      ctx.strokeStyle = `rgba(254, 240, 138, ${0.55 + (1 - t) * 0.45})`;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - dir * 7, car.y - 9);
+      ctx.lineTo(cx + dir * 5, car.y);
+      ctx.lineTo(cx - dir * 7, car.y + 9);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = `rgba(253, 224, 71, ${0.75 + pulse * 0.25})`;
+    ctx.lineWidth = 4;
+    roundRect(ctx, car.x - car.w / 2 - 6, car.y - car.h / 2 - 6, car.w + 12, car.h + 12, 11, false);
     ctx.stroke();
     ctx.restore();
   }
@@ -1239,24 +1249,24 @@ export class NeonRacerEngine {
     if (car.y < -car.h * 0.5 || car.y > CANVAS_H - 20) return;
     const ctx = this.ctx;
     const isEn = this.locale === 'en';
-    const label = dir < 0 ? (isEn ? '◀ TURN LEFT' : '◀ 左转变道') : isEn ? 'TURN RIGHT ▶' : '右转变道 ▶';
+    const label = dir < 0 ? (isEn ? '◀ LEFT TURN' : '◀ 要左转') : isEn ? 'RIGHT TURN ▶' : '要右转 ▶';
 
     ctx.save();
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = '900 13px sans-serif';
     const textW = ctx.measureText(label).width;
-    const pillW = textW + 14;
-    const pillH = 20;
+    const pillW = textW + 18;
+    const pillH = 26;
     const pillX = Math.max(ROAD_X + 4, Math.min(ROAD_X + ROAD_W - pillW - 4, car.x - pillW / 2));
-    const preferredY = car.y < 128 ? car.y + car.h / 2 + 8 : car.y - car.h / 2 - pillH - 8;
+    const preferredY = car.y < 142 ? car.y + car.h / 2 + 10 : car.y - car.h / 2 - pillH - 10;
     const pillY = Math.max(8, Math.min(CANVAS_H - pillH - 8, preferredY));
 
-    ctx.fillStyle = `rgba(15, 23, 42, ${0.86 + pulse * 0.1})`;
-    ctx.strokeStyle = `rgba(251, 191, 36, ${0.7 + pulse * 0.3})`;
-    ctx.lineWidth = 1.8;
+    ctx.fillStyle = pulse > 0.55 ? '#facc15' : '#fb923c';
+    ctx.strokeStyle = '#090d18';
+    ctx.lineWidth = 2.5;
     roundRect(ctx, pillX, pillY, pillW, pillH, 999, true);
     ctx.stroke();
 
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = '#090d18';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, pillX + pillW / 2, pillY + pillH / 2 + 0.5);

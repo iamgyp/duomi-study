@@ -595,8 +595,8 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
 
             {/* Lane Change Screen Reminder */}
             {hud.mode === 'playing' && hud.laneAlert && (
-              <div className="absolute inset-x-0 top-[82px] flex justify-center pointer-events-none px-3">
-                <div className="px-3 py-1 rounded-full bg-amber-500/95 border-2 border-black text-slate-950 text-xs font-black tracking-wide shadow-[0_4px_14px_rgba(245,158,11,0.55)] animate-pulse">
+              <div className="absolute inset-x-0 top-[94px] flex justify-center pointer-events-none px-3">
+                <div className="px-4 py-1.5 rounded-full bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-400 border-2 border-black text-slate-950 text-sm font-black tracking-wide shadow-[0_6px_18px_rgba(250,204,21,0.65)] animate-pulse">
                   {hud.laneAlert === 'left'
                     ? isEn
                       ? '⚠ CAR TURNING LEFT ◀'
