@@ -26,7 +26,6 @@ const INITIAL_HUD: RacerHudSnapshot = {
   slowmoSeconds: 0,
   ghostSeconds: 0,
   rushSeconds: 0,
-  laneAlert: null,
 };
 
 const TABLET_MODE_KEY = 'duomi_neon_racer_tablet_mode_v1';
@@ -592,25 +591,6 @@ export function NeonRacerGame({ locale }: NeonRacerGameProps) {
                 )}
               </div>
             </div>
-
-            {/* Lane Change Screen Reminder */}
-            {hud.mode === 'playing' && hud.laneAlert && (
-              <div className="absolute inset-x-0 top-[94px] flex justify-center pointer-events-none px-3">
-                <div className="px-4 py-1.5 rounded-full bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-400 border-2 border-black text-slate-950 text-sm font-black tracking-wide shadow-[0_6px_18px_rgba(250,204,21,0.65)] animate-pulse">
-                  {hud.laneAlert === 'left'
-                    ? isEn
-                      ? '⚠ CAR TURNING LEFT ◀'
-                      : '⚠ 前方车辆左转变道 ◀'
-                    : hud.laneAlert === 'right'
-                      ? isEn
-                        ? '⚠ CAR TURNING RIGHT ▶'
-                        : '⚠ 前方车辆右转变道 ▶'
-                      : isEn
-                        ? '⚠ CARS CHANGING LANES ◀▶'
-                        : '⚠ 前方多车转弯变道 ◀▶'}
-                </div>
-              </div>
-            )}
 
             {/* Start Overlay */}
             {hud.mode === 'start' && (
